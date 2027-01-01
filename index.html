@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Tempest: Spectral Ocean</title>
+    <meta name="description" content="Sail a destroyer, a racing yacht or a rescue helicopter through a simulated sea, from flat calm to a hurricane, in your browser." />
+    <meta name="theme-color" content="#06141a" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <canvas id="view" tabindex="0" aria-label="The sea. Drag to look around, scroll to zoom."></canvas>
+
+    <div id="hud">
+      <section id="telemetry" class="panel" aria-label="Telemetry">
+        <header>
+          <h1>Tempest</h1>
+          <button id="fold" class="quiet" aria-expanded="true" aria-controls="readings">Hide readings</button>
+        </header>
+        <div id="readings">
+          <p class="sea"><strong id="t-beaufort" data-value=""></strong> <span id="t-name"></span></p>
+          <dl>
+            <div><dt>Wave height <abbr title="Significant wave height: the mean of the highest third of waves">Hs</abbr></dt><dd><output id="t-hs"></output> m</dd></div>
+            <div><dt>Peak period <abbr title="Time between waves at the peak of the spectrum">Tp</abbr></dt><dd><output id="t-tp"></output> s</dd></div>
+            <div><dt>Wind</dt><dd><output id="t-wind"></output> kn</dd></div>
+          </dl>
+          <figure>
+            <canvas id="spectrum" role="img" aria-label="Wave energy by frequency"></canvas>
+            <figcaption>Wave energy by frequency, Hz</figcaption>
+          </figure>
+          <h2 id="t-vessel"></h2>
+          <dl>
+            <div><dt>Speed</dt><dd><output id="t-speed"></output> kn</dd></div>
+            <div><dt>Heading</dt><dd><output id="t-heading"></output>°</dd></div>
+            <div><dt>Pitch</dt><dd><output id="t-pitch"></output>°</dd></div>
+            <div><dt>Roll</dt><dd><output id="t-roll"></output>°</dd></div>
+            <div><dt id="heave-label">Heave</dt><dd><output id="t-heave"></output> m</dd></div>
+            <div><dt id="throttle-label">Throttle</dt><dd><output id="t-throttle"></output> %</dd></div>
+            <div><dt>Frame rate</dt><dd><output id="t-fps"></output> fps</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <div id="corner">
+        <button id="sound" aria-pressed="false">Sound</button>
+        <button id="photo">Photo</button>
+        <button id="tune" aria-expanded="false" aria-controls="settings">Tune</button>
+      </div>
+
+      <section id="settings" class="panel" aria-label="Tune the sea" hidden>
+        <label>Wind speed <output id="o-wind"></output><input id="s-wind" type="range" min="0" max="70" step="0.5" /></label>
+        <label>Wind from <output id="o-dir"></output><input id="s-dir" type="range" min="0" max="359" step="1" /></label>
+        <label>Choppiness λ <output id="o-chop"></output><input id="s-chop" type="range" min="0" max="1.6" step="0.01" /></label>
+        <label>Sun elevation <output id="o-sun"></output><input id="s-sun" type="range" min="-20" max="80" step="0.5" /></label>
+        <label>Scatter glow <output id="o-glow"></output><input id="s-glow" type="range" min="0" max="3" step="0.01" /></label>
+        <label class="check"><input id="s-flash" type="checkbox" /> Lightning flashes</label>
+        <label class="check"><input id="s-lamp" type="checkbox" checked /> Searchlight</label>
+        <label>Detail
+          <select id="s-detail">
+            <option value="high">High, 256 × 256 waves</option>
+            <option value="low">Low, 128 × 128 waves</option>
+          </select>
+        </label>
+        <details>
+          <summary>Keys</summary>
+          <ul>
+            <li><kbd>W</kbd> <kbd>S</kbd> Throttle</li>
+            <li><kbd>A</kbd> <kbd>D</kbd> Steer</li>
+            <li><kbd>R</kbd> <kbd>F</kbd> Climb, descend</li>
+            <li><kbd>1</kbd> to <kbd>4</kbd> Sea</li>
+            <li><kbd>V</kbd> Next vessel</li>
+            <li><kbd>C</kbd> Next camera</li>
+            <li><kbd>P</kbd> Photo mode</li>
+            <li><kbd>L</kbd> Searchlight</li>
+            <li><kbd>M</kbd> Sound</li>
+            <li><kbd>H</kbd> Hide readings</li>
+          </ul>
+        </details>
+      </section>
+
+      <div id="pad" aria-label="Steering">
+        <div>
+          <button data-axis="steer" data-value="-1" aria-label="Steer to port">◀</button>
+          <button data-axis="steer" data-value="1" aria-label="Steer to starboard">▶</button>
+        </div>
+        <div>
+          <button data-axis="climb" data-value="1" class="air">Up</button>
+          <button data-axis="climb" data-value="-1" class="air">Down</button>
+          <button data-axis="drive" data-value="-1" aria-label="Throttle down">−</button>
+          <button data-axis="drive" data-value="1" aria-label="Throttle up">+</button>
+        </div>
+      </div>
+
+      <nav id="dock">
+        <div role="group" aria-label="Sea" id="seas"></div>
+        <div role="group" aria-label="Vessel" id="vessels"></div>
+        <div role="group" aria-label="Camera" id="views"></div>
+      </nav>
+    </div>
+
+    <div id="photo-bar" class="panel" hidden>
+      <label>Zoom <input id="p-fov" type="range" min="15" max="90" step="1" value="50" /></label>
+      <label>Exposure <input id="p-exposure" type="range" min="-2" max="2" step="0.05" value="0" /></label>
+      <button id="p-save">Save PNG</button>
+      <button id="p-close">Close</button>
+    </div>
+
+    <div id="failure" role="alert" hidden>
+      <h2>The sea did not start</h2>
+      <p id="failure-text"></p>
+      <button id="failure-reload">Reload</button>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
