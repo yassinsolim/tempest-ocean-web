@@ -5,6 +5,8 @@ const FLOATS = 8;
 const POINTS = 170;
 /** Seconds until the water has forgotten a passage. */
 const MEMORY = 48;
+/** The propellers churn the water this share of the hull behind the bow. */
+const STERN = 0.9;
 /** Kelvin's angle: behind any ship in deep water the wake fills 19.47° to each side. */
 export const KELVIN_SLOPE = Math.tan(Math.asin(1 / 3));
 /** The waves on its edge run at this angle to the course. */
@@ -19,6 +21,9 @@ interface TrailPoint {
   dirZ: number;
   speed: number;
   time: number;
+  /** Speed and time when the stern passed, or now if it has not yet. */
+  sternSpeed: number;
+  sternTime: number;
 }
 
 const KIND = { churn: 0, arm: 1, hull: 2, wash: 3 } as const;
@@ -54,10 +59,17 @@ export class Wake {
     const bow = vessel.at([0, 0, -length * 0.48]);
     const speed = Math.max(0, vessel.speed);
     const spacing = length * 0.045;
-    const last = this.trail[0];
-    if (!last || Math.hypot(bow[0] - last.x, bow[2] - last.z) > spacing) {
-      const n = Math.hypot(forward[0], forward[2]) || 1;
-      this.trail.unshift({ x: bow[0], z: bow[2], dirX: forward[0] / n, dirZ: forward[2] / n, speed, time });
+    const n = Math.hypot(forward[0], forward[2]) || 1;
+    const [dirX, dirZ] = [forward[0] / n, forward[2] / n];
+    if (this.trail.length === 0) {
+      // The water under a new hull, so that foam starts at the stern at once.
+      for (let s = 0; s < length * 1.1; s += spacing) {
+        this.trail.push({ x: bow[0] - dirX * s, z: bow[2] - dirZ * s, dirX, dirZ, speed: 0, time, sternSpeed: speed, sternTime: time });
+      }
+    }
+    const last = this.trail[0]!;
+    if (Math.hypot(bow[0] - last.x, bow[2] - last.z) > spacing) {
+      this.trail.unshift({ x: bow[0], z: bow[2], dirX, dirZ, speed, time, sternSpeed: speed, sternTime: time });
       if (this.trail.length > POINTS) this.trail.pop();
     }
     while (this.trail.length > 0 && time - this.trail.at(-1)!.time > MEMORY) this.trail.pop();
@@ -71,6 +83,10 @@ export class Wake {
       const a = this.trail[i]!;
       const b = this.trail[i + 1]!;
       const gap = Math.hypot(a.x - b.x, a.z - b.z);
+      if (behind < length * STERN) {
+        a.sternSpeed = speed;
+        a.sternTime = time;
+      }
       this.section(a, b, behind, behind + gap, time, length, beam, spacing);
       behind += gap;
     }
@@ -79,8 +95,8 @@ export class Wake {
   /** The water between two points of the trail: churn in the middle and an arm on each side. */
   private section(a: TrailPoint, b: TrailPoint, sa: number, sb: number, time: number, length: number, beam: number, spacing: number): void {
     const churn = (p: TrailPoint, s: number): [number, number] => {
-      const past = s - length * 0.9;
-      const fade = clamp(past / (length * 0.08), 0, 1) * Math.exp(-(time - p.time) / 15) * clamp(p.speed / 7, 0, 1);
+      const past = s - length * STERN;
+      const fade = clamp(past / (length * 0.08), 0, 1) * Math.exp(-(time - p.sternTime) / 15) * clamp(p.sternSpeed / 7, 0, 1);
       return [beam * 0.4 + Math.max(0, past) * 0.045, fade];
     };
     const [wa, fa] = churn(a, sa);
